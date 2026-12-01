@@ -39,7 +39,7 @@ export default function SetPasswordScreen({ user, onDone, onLogout }) {
     <div className="lm" style={{ minHeight: '100dvh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, background: 'var(--bg, #f8fafc)' }}>
       <form onSubmit={submit} className="lm-card" style={{ width: '100%', maxWidth: 420, padding: '28px 24px', display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div>
-          <div className="lm-eyebrow">Admin account</div>
+          <div className="lm-eyebrow">Author account</div>
           <h2 className="lm-title" style={{ margin: '4px 0 6px' }}>Set your password</h2>
           <p className="lm-sub" style={{ margin: 0 }}>
             You signed in as <b>{user?.email}</b> with a temporary password from your super admin.

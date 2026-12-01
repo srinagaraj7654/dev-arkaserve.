@@ -13,6 +13,10 @@ const ADMIN_KEY = import.meta.env.VITE_ADMIN_KEY || ''
 const adminApi  = ACCESS_API_ENABLED ? accessApi : api
 const AP        = ACCESS_API_ENABLED ? '/api' : ''
 const headers   = ACCESS_API_ENABLED ? {} : { 'x-admin-key': ADMIN_KEY }
+// Android/iOS app only: classic phone layout (big page title, floating bottom tab bar, "Cannot Connect").
+// The website keeps the sidebar layout unchanged.
+const IS_NATIVE = import.meta.env.VITE_IS_NATIVE === 'true'
+const TAB_BAR_PREFERRED = ['dashboard', 'exams', 'write', 'access', 'upload']   // first 4 the user may open
 
 const BANKING_EXAM_IDS = new Set([
   'bank_clerk_prelims','bank_clerk_mains','bank_po_prelims','bank_po_mains',
@@ -105,12 +109,14 @@ export default function AdminPage({ onBack, onLogout, access = { role: 'super_ad
   const [stats,        setStats]       = useState(null)
   const [flagged,      setFlagged]     = useState([])
   const [loading,      setLoading]     = useState(true)
+  const [statsError,   setStatsError]  = useState(false)   // question server unreachable (app shows "Cannot Connect")
   const [uploadExam,   setUploadExam]  = useState('')
   const [uploadFile,   setUploadFile]  = useState(null)
   const [uploadStatus, setUploadStatus]= useState('')
   const [seedStatus,   setSeedStatus]  = useState({})
   const [actionMsg,    setActionMsg]   = useState('')
-  const [overviewRange, setOverviewRange] = useState('30d')   // Dashboard → Questions Overview period dropdown
+  const [overviewRange, setOverviewRange] = useState('30d')
+  const [flaggedExam, setFlaggedExam] = useState('')            // Review Flagged → exam filter   // Dashboard → Questions Overview period dropdown
   const [editingQ,     setEditingQ]    = useState(null)
   const [editData,     setEditData]    = useState({})
   const [bulkLoading,  setBulkLoading] = useState(false)
@@ -148,8 +154,8 @@ export default function AdminPage({ onBack, onLogout, access = { role: 'super_ad
   const fetchStats = async () => {
     try {
       const r = await adminApi.get(AP + '/admin/stats', { headers })
-      setStats(r.data)
-    } catch { setStats({ exams: [], total_exams: 0, total_questions: 0 }) }
+      setStats(r.data); setStatsError(false)
+    } catch { setStats({ exams: [], total_exams: 0, total_questions: 0 }); setStatsError(true) }
     finally { setLoading(false) }
   }
   const fetchFlagged = async (examId = '') => {
@@ -332,7 +338,7 @@ export default function AdminPage({ onBack, onLogout, access = { role: 'super_ad
   // exist (Review flagged opens from Exam Management → "Review flagged (n)").
   const navItems = [
     { id: 'dashboard', label: 'Dashboard',           icon: Icons.dashboard },
-    { id: 'access',        label: 'Admin Control', icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" width={18} height={18}><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg> },
+    { id: 'access',        label: 'Author Control', icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" width={18} height={18}><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg> },
     { id: 'subscriptions', label: 'User Control',  icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" width={18} height={18}><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg> },
     { id: 'exams',     label: 'Exam Management',     icon: Icons.exam      },
     { id: 'write',     label: 'Write Questions',     icon: Icons.write     },
@@ -353,13 +359,13 @@ export default function AdminPage({ onBack, onLogout, access = { role: 'super_ad
       fixed inset-y-0 left-0 z-30 w-60 flex flex-col bg-slate-900 transition-transform duration-200
       lg:static lg:translate-x-0
       ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}
-    `}>
+    `} style={{ paddingTop: 'env(safe-area-inset-top,0px)' }}>{/* app: keep the logo below the phone's status bar (0 on the website) */}
       {/* Logo */}
       <div className="flex items-center gap-3 px-5 py-5 border-b border-slate-800">
         <div className="w-9 h-9 rounded-xl bg-orange-500 flex items-center justify-center text-white font-bold text-sm flex-shrink-0">A</div>
         <div className="min-w-0">
           <div className="text-white font-semibold text-sm leading-tight">MockTest</div>
-          <div className="text-slate-400 text-xs">Admin Panel</div>
+          <div className="text-slate-400 text-xs">Author Panel</div>
         </div>
         <button onClick={() => setSidebarOpen(false)} className="ml-auto text-slate-500 hover:text-white lg:hidden">
           {Icons.close}
@@ -426,7 +432,7 @@ export default function AdminPage({ onBack, onLogout, access = { role: 'super_ad
         </svg>
         {/* Text overlay */}
         <div style={{ position: 'absolute', bottom: 14, left: 16, right: 16, zIndex: 1 }}>
-          <div style={{ color: '#fff', fontWeight: 700, fontSize: 12, lineHeight: 1.3 }}>MockTest Admin</div>
+          <div style={{ color: '#fff', fontWeight: 700, fontSize: 12, lineHeight: 1.3 }}>MockTest Author</div>
           <div style={{ color: 'rgba(255,255,255,0.65)', fontSize: 11, marginTop: 2 }}>Powered by ArkaServe</div>
         </div>
       </div>
@@ -454,12 +460,19 @@ export default function AdminPage({ onBack, onLogout, access = { role: 'super_ad
     ]
 
     return (
-      <header className="bg-white border-b border-gray-200 px-4 lg:px-6 flex items-center gap-4 flex-shrink-0" style={{ minHeight: 64 }}>
-        <button onClick={() => setSidebarOpen(true)} className="text-gray-500 hover:text-gray-700 lg:hidden flex-shrink-0">
-          {Icons.menu}
-        </button>
-        {/* (page name removed from the top bar on request — sidebar shows where you are) */}
-        <div className="flex-1" />
+      <header className="bg-white border-b border-gray-200 px-4 lg:px-6 flex items-center gap-4 flex-shrink-0" style={{ minHeight: 'calc(64px + env(safe-area-inset-top,0px))', paddingTop: 'env(safe-area-inset-top,0px)' }}>
+        {IS_NATIVE ? (
+          // App: big page title on the left (the bottom tab bar replaces the ☰ button)
+          <h1 className="flex-1 min-w-0 truncate" style={{ fontSize: 28, fontWeight: 800, color: '#111827', letterSpacing: '-0.02em', margin: 0 }}>
+            {navItems.find(n => n.id === tab)?.label || (tab === 'flagged' ? 'Review Flagged' : '')}
+          </h1>
+        ) : (<>
+          <button onClick={() => setSidebarOpen(true)} className="text-gray-500 hover:text-gray-700 lg:hidden flex-shrink-0">
+            {Icons.menu}
+          </button>
+          {/* (page name removed from the top bar on request — sidebar shows where you are) */}
+          <div className="flex-1" />
+        </>)}
 
         {/* Admin dropdown */}
         <div ref={adminMenuRef} style={{ position: 'relative', flexShrink: 0 }}>
@@ -478,7 +491,7 @@ export default function AdminPage({ onBack, onLogout, access = { role: 'super_ad
             <div style={{ width: 32, height: 32, borderRadius: '50%', background: '#F06535', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
               <span style={{ color: '#fff', fontWeight: 700, fontSize: 13 }}>A</span>
             </div>
-            <span style={{ fontSize: 13.5, fontWeight: 600, color: '#374151' }} className="hidden sm:block">Admin</span>
+            <span style={{ fontSize: 13.5, fontWeight: 600, color: '#374151' }} className="hidden sm:block">{isSuper ? 'Super Admin' : 'Author'}</span>
             <svg viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth={2.5} width={14} height={14}
               style={{ transition: 'transform .2s', transform: adminMenuOpen ? 'rotate(180deg)' : 'none' }} className="hidden sm:block">
               <polyline points="6 9 12 15 18 9"/>
@@ -496,7 +509,7 @@ export default function AdminPage({ onBack, onLogout, access = { role: 'super_ad
               {/* Header */}
               <div style={{ padding: '12px 14px 10px', borderBottom: '1px solid #f1f5f9' }}>
                 <div style={{ fontSize: 12, fontWeight: 700, color: '#1e293b', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 220 }}>{access?.email || 'Administrator'}</div>
-                <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 1 }}>{isSuper ? 'Super Admin' : 'Domain Admin'} · ArkaServe</div>
+                <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 1 }}>{isSuper ? 'Super Admin' : 'Author'} · ArkaServe</div>
               </div>
               {/* Items */}
               <div style={{ padding: '6px 0' }}>
@@ -1000,12 +1013,8 @@ export default function AdminPage({ onBack, onLogout, access = { role: 'super_ad
       <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 space-y-5">
         <div>
           <label className="block text-xs font-semibold text-gray-600 mb-1.5 uppercase tracking-wide">Select Exam</label>
-          <select value={uploadExam} onChange={e => setUploadExam(e.target.value)} className={inp}>
-            <option value="">— Choose exam —</option>
-            {MY_EXAM_IDS.map(id => (
-              <option key={id} value={id}>{EXAM_DISPLAY[id] || id.replace(/_/g,' ').replace(/\b\w/g, c => c.toUpperCase())}</option>
-            ))}
-          </select>
+          <SelectField value={uploadExam} onChange={setUploadExam} ariaLabel="Exam" className="adm-full-select"
+            options={[{ value: '', label: '— Choose exam —' }, ...MY_EXAM_IDS.map(id => ({ value: id, label: EXAM_DISPLAY[id] || id.replace(/_/g,' ').replace(/\b\w/g, c => c.toUpperCase()) }))]}/>
         </div>
         <div>
           <label className="block text-xs font-semibold text-gray-600 mb-1.5 uppercase tracking-wide">
@@ -1071,11 +1080,8 @@ export default function AdminPage({ onBack, onLogout, access = { role: 'super_ad
           <p className="text-sm text-gray-500 mt-0.5">{flagged.length} questions awaiting review</p>
         </div>
         <div className="flex items-center gap-2">
-          <select onChange={e => fetchFlagged(e.target.value)}
-            className="border border-gray-200 rounded-xl px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-orange-500">
-            <option value="">All exams</option>
-            {MY_EXAM_IDS.map(id => <option key={id} value={id}>{EXAM_DISPLAY[id] || id.replace(/_/g,' ')}</option>)}
-          </select>
+          <SelectField value={flaggedExam} onChange={v => { setFlaggedExam(v); fetchFlagged(v) }} ariaLabel="Filter by exam" className="adm-domain-select"
+            options={[{ value: '', label: 'All exams' }, ...MY_EXAM_IDS.map(id => ({ value: id, label: EXAM_DISPLAY[id] || id.replace(/_/g,' ') }))]}/>
           {flagged.length > 0 && (
             <button onClick={() => handleBulkApprove('')} disabled={bulkLoading}
               className="text-sm bg-green-600 text-white px-4 py-2 rounded-xl hover:bg-green-700 disabled:opacity-60 transition-colors font-semibold">
@@ -1166,13 +1172,9 @@ export default function AdminPage({ onBack, onLogout, access = { role: 'super_ad
                 </div>
                 <div>
                   <label className="text-xs font-semibold text-gray-600 block mb-1 uppercase tracking-wide">Correct answer</label>
-                  <select value={editData.correct_answer}
-                    onChange={e => setEditData(d => ({...d, correct_answer: e.target.value}))}
-                    className="border border-gray-300 rounded-xl px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500 bg-white">
-                    {['A','B','C','D','E'].map(opt => (
-                      <option key={opt} value={opt}>{opt} — {editData[`option_${opt.toLowerCase()}`]?.substring(0,40)}</option>
-                    ))}
-                  </select>
+                  <SelectField value={editData.correct_answer} ariaLabel="Correct answer" className="adm-answer-select"
+                    onChange={v => setEditData(d => ({...d, correct_answer: v}))}
+                    options={['A','B','C','D','E'].map(opt => ({ value: opt, label: `${opt} — ${editData[`option_${opt.toLowerCase()}`]?.substring(0,40) || ''}` }))}/>
                 </div>
                 <div>
                   <label className="text-xs font-semibold text-gray-600 block mb-1 uppercase tracking-wide">Explanation</label>
@@ -1465,17 +1467,13 @@ export default function AdminPage({ onBack, onLogout, access = { role: 'super_ad
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-gray-500 mb-1.5 uppercase tracking-wide">Exam *</label>
-                  <select value={writeForm.exam} onChange={e => wf('exam', e.target.value)} className={inp2}>
-                    <option value="">— Select Exam —</option>
-                    {MY_EXAM_IDS.map(id => <option key={id} value={id}>{EXAM_DISPLAY[id] || id}</option>)}
-                  </select>
+                  <SelectField value={writeForm.exam} onChange={v => wf('exam', v)} ariaLabel="Exam" className="adm-full-select"
+                    options={[{ value: '', label: '— Select Exam —' }, ...MY_EXAM_IDS.map(id => ({ value: id, label: EXAM_DISPLAY[id] || id }))]}/>
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-gray-500 mb-1.5 uppercase tracking-wide">Section</label>
-                  <select value={writeForm.section} onChange={e => wf('section', e.target.value)} className={inp2}>
-                    <option value="">— Select Section —</option>
-                    {SECTIONS.map(s => <option key={s} value={s}>{s}</option>)}
-                  </select>
+                  <SelectField value={writeForm.section} onChange={v => wf('section', v)} ariaLabel="Section" className="adm-full-select"
+                    options={[{ value: '', label: '— Select Section —' }, ...SECTIONS.map(s => ({ value: s, label: s }))]}/>
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-gray-500 mb-1.5 uppercase tracking-wide">Topic</label>
@@ -1677,15 +1675,18 @@ export default function AdminPage({ onBack, onLogout, access = { role: 'super_ad
         <div className="fixed inset-0 z-20 bg-black/50 lg:hidden" onClick={() => setSidebarOpen(false)} />
       )}
 
-      <Sidebar />
+      {/* Called as functions (like the views below): as <Sidebar/> / <TopBar/> they were new components on every
+          render, so each tap rebuilt them — the sidebar lost its slide animation and the bar flickered. */}
+      {Sidebar()}
 
       {/* Main area */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        <TopBar />
+        {TopBar()}
 
         {/* Toast */}
         {actionMsg && (
-          <div className="fixed bottom-6 right-6 z-50 bg-gray-900 text-white text-sm px-5 py-3 rounded-xl shadow-2xl flex items-center gap-2">
+          <div className="fixed bottom-6 right-6 z-50 bg-gray-900 text-white text-sm px-5 py-3 rounded-xl shadow-2xl flex items-center gap-2"
+            style={IS_NATIVE ? { bottom: 'calc(96px + env(safe-area-inset-bottom,0px))' } : undefined}>
             {actionMsg.startsWith('Error')
               ? <svg viewBox="0 0 24 24" fill="currentColor" className="w-4 h-4 text-red-400 flex-shrink-0"><path d="M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z"/></svg>
               : <svg viewBox="0 0 24 24" fill="currentColor" className="w-4 h-4 text-green-400 flex-shrink-0"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>}
@@ -1694,7 +1695,8 @@ export default function AdminPage({ onBack, onLogout, access = { role: 'super_ad
         )}
 
         {/* Scrollable content */}
-        <main className="flex-1 overflow-y-auto">
+        <main className="flex-1 overflow-y-auto"
+          style={IS_NATIVE ? { paddingBottom: 'calc(96px + env(safe-area-inset-bottom,0px))' } : undefined}>
           <div className="w-full px-4 sm:px-6 lg:px-7 py-4" style={{ maxWidth: 1800, boxSizing: 'border-box' }}>
             {/* UI (module access): domain admins see which domains they manage */}
             {!isSuper && (
@@ -1706,8 +1708,20 @@ export default function AdminPage({ onBack, onLogout, access = { role: 'super_ad
               </div>
             )}
             {/* Views are called as functions, not <View/>: as components they were re-created on every render, which remounted the forms and dropped the cursor after each typed letter. */}
+            {/* App: question server unreachable → "Cannot Connect" instead of a page full of zeros */}
+            {IS_NATIVE && statsError && ['dashboard', 'exams'].includes(tab) ? (
+              <div style={{ minHeight: '55vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', padding: '0 24px' }}>
+                <div style={{ fontSize: 22, fontWeight: 700, color: '#111827' }}>Cannot Connect</div>
+                <div style={{ fontSize: 15, color: '#6b7280', marginTop: 6 }}>The page couldn’t be loaded. Try again.</div>
+                <button type="button" onClick={() => { setLoading(true); fetchStats() }}
+                  style={{ marginTop: 18, background: 'none', border: 'none', color: '#F06535', fontSize: 16, fontWeight: 600, padding: '8px 16px', cursor: 'pointer' }}>
+                  {loading ? 'Retrying…' : 'Retry'}
+                </button>
+              </div>
+            ) : (<>
             {tab === 'dashboard' && DashboardView()}
             {tab === 'exams'     && ExamsView()}
+            </>)}
             {tab === 'write'     && WriteQuestionsView()}
             {tab === 'upload'    && UploadView()}
             {tab === 'flagged'   && FlaggedView()}
@@ -1721,6 +1735,30 @@ export default function AdminPage({ onBack, onLogout, access = { role: 'super_ad
           </div>
         </main>
       </div>
+
+      {/* App: floating bottom tab bar — 4 main pages + "More" (opens the full menu with every page) */}
+      {IS_NATIVE && (() => {
+        const tabs = TAB_BAR_PREFERRED.map(id => navItems.find(n => n.id === id)).filter(Boolean).slice(0, 4)
+        const short = { dashboard: 'Dashboard', exams: 'Exams', write: 'Write', access: 'Authors', upload: 'Upload' }
+        const inMore = !tabs.some(t => t.id === tab)
+        const item = (key, active, icon, label, onClick) => (
+          <button key={key} type="button" onClick={onClick} aria-current={active ? 'page' : undefined}
+            style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3, padding: '8px 2px',
+              borderRadius: 22, border: 'none', background: active ? '#FFF1EB' : 'transparent', color: active ? '#F06535' : '#4b5563',
+              fontSize: 11, fontWeight: 600, WebkitTapHighlightColor: 'transparent', transition: 'background .15s, color .15s' }}>
+            <span style={{ display: 'flex' }}>{icon}</span>
+            <span style={{ maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{label}</span>
+          </button>
+        )
+        return (
+          <nav aria-label="Author pages" style={{ position: 'fixed', left: 12, right: 12, bottom: 'calc(10px + env(safe-area-inset-bottom,0px))', zIndex: 15,   /* under the menu overlay (z-20) */
+            display: 'flex', gap: 2, padding: 5, borderRadius: 28, background: 'rgba(255,255,255,.97)',
+            border: '1px solid #e5e7eb', boxShadow: '0 8px 28px rgba(15,23,42,.16)' }}>
+            {tabs.map(t => item(t.id, tab === t.id, t.icon, short[t.id] || t.label, () => goTab(t.id)))}
+            {item('more', inMore || sidebarOpen, Icons.menu, 'More', () => setSidebarOpen(true))}
+          </nav>
+        )
+      })()}
     </div>
   )
 }

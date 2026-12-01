@@ -73,7 +73,7 @@ function AccessDrawer({ admin, onClose, onSaved }) {
 
   const save = async () => {
     setErr('')
-    if (isNew && name.trim().length < 2) return setErr('Enter the admin’s name.')
+    if (isNew && name.trim().length < 2) return setErr('Enter the author’s name.')
     if (!admin && !/^[^\s@]+@[^\s@.]+(\.[^\s@.]+)*\.[A-Za-z]{2,}$/.test(email.trim())) return setErr('Enter a valid email address.')
     if (isNew && (password.length < 8 || !/[A-Za-z]/.test(password) || !/\d/.test(password))) return setErr('Password must be at least 8 characters with letters and numbers.')
     if (!domains.length) return setErr('Pick at least one domain.')
@@ -83,7 +83,7 @@ function AccessDrawer({ admin, onClose, onSaved }) {
       else if (isNew) await accessApi.post('/api/access/admins/create', { name: name.trim(), email: email.trim(), password, domains })
       else await accessApi.post('/api/access/admins', { email: email.trim(), domains })
       toast(admin ? 'Domains updated'
-        : isNew ? `Admin account created for ${email.trim()} — share the password with them securely`
+        : isNew ? `Author account created for ${email.trim()} — share the password with them securely`
         : `Access granted to ${email.trim()}`, 'success')
       onSaved()
     } catch (e) { setErr(accessError(e)) } finally { setBusy(false) }
@@ -95,8 +95,8 @@ function AccessDrawer({ admin, onClose, onSaved }) {
       <aside className="lm-drawer" role="dialog" aria-modal="true" aria-labelledby="ac-title">
         <div className="lm-drawer-head">
           <div>
-            <div className="lm-eyebrow">{admin ? 'Edit domain access' : 'Grant admin access'}</div>
-            <h3 id="ac-title">{admin ? admin.email : isNew ? 'Create admin account' : 'New domain admin'}</h3>
+            <div className="lm-eyebrow">{admin ? 'Edit domain access' : 'Grant author access'}</div>
+            <h3 id="ac-title">{admin ? admin.email : isNew ? 'Create author account' : 'New author'}</h3>
           </div>
           <button type="button" className="lm-icon-btn" onClick={onClose} aria-label="Close">✕</button>
         </div>
@@ -105,7 +105,7 @@ function AccessDrawer({ admin, onClose, onSaved }) {
             <div className="lm-field">
               <span>Account</span>
               <div className="lm-seg" role="radiogroup" aria-label="Account type">
-                {[['new', 'New admin account'], ['existing', 'Existing account']].map(([id, label]) => (
+                {[['new', 'New author account'], ['existing', 'Existing account']].map(([id, label]) => (
                   <button key={id} type="button" role="radio" aria-checked={mode === id} className={mode === id ? 'is-on' : ''}
                     onClick={() => { setMode(id); setErr('') }}>{label}</button>
                 ))}
@@ -144,11 +144,11 @@ function AccessDrawer({ admin, onClose, onSaved }) {
                   onChange={(e) => setPassword(e.target.value)} placeholder="At least 8 characters, letters + numbers" style={{ flex: 1 }}/>
                 <button type="button" className="lm-btn is-sm" onClick={() => setShowPw((v) => !v)} aria-pressed={showPw}>{showPw ? 'Hide' : 'Show'}</button>
               </span>
-              <small>Share it with the admin privately. They sign in with this email and password on the sign-in page and can change it with "Forgot password?".</small>
+              <small>Share it with the author privately. They sign in with this email and password on the sign-in page and can change it with "Forgot password?".</small>
             </label>
           )}
           <div className="lm-field">
-            <span>Domains this admin can manage</span>
+            <span>Domains this author can manage</span>
             <DomainPicker value={domains} onChange={setDomains}/>
             <small>They'll only see Exam Management, Write Questions, Upload Syllabus and Review Flagged — for these domains only.</small>
           </div>
@@ -157,7 +157,7 @@ function AccessDrawer({ admin, onClose, onSaved }) {
         <div className="lm-drawer-foot">
           <button type="button" className="lm-btn is-ghost" onClick={onClose}>Cancel</button>
           <button type="button" className="lm-btn is-primary" disabled={busy} onClick={save}>
-            {busy ? 'Saving…' : admin ? 'Save domains' : isNew ? 'Create admin' : 'Grant access'}
+            {busy ? 'Saving…' : admin ? 'Save domains' : isNew ? 'Create author' : 'Grant access'}
           </button>
         </div>
       </aside>
@@ -177,8 +177,8 @@ function ConfirmRevoke({ admin, onClose, onDone }) {
       <div className="lm-scrim is-top" onClick={onClose}/>
       <div className="lm-modal is-confirm" role="alertdialog" aria-modal="true" aria-labelledby="ac-rv-title">
         <div className="lm-modal-body">
-          <h3 id="ac-rv-title">Revoke admin access?</h3>
-          <p><b>{admin.email}</b> will lose access to the admin panel. Their normal MockTest account is not affected.</p>
+          <h3 id="ac-rv-title">Revoke author access?</h3>
+          <p><b>{admin.email}</b> will lose access to the author panel. Their normal MockTest account is not affected.</p>
         </div>
         <div className="lm-drawer-foot">
           <button type="button" className="lm-btn is-ghost" onClick={onClose}>Cancel</button>
@@ -228,7 +228,7 @@ export default function AccessControl() {
 
       {!ACCESS_API_ENABLED ? (
         <div className="lm-card" style={{ padding: 24 }}>
-          <h3 style={{ margin: '0 0 6px', fontSize: 16, fontWeight: 800 }}>Admin access server not connected</h3>
+          <h3 style={{ margin: '0 0 6px', fontSize: 16, fontWeight: 800 }}>Access server not connected</h3>
           <p className="lm-sub" style={{ marginBottom: 12 }}>
             Access Control needs the <b>server-for-admin-panel-</b> Node server (runs locally for now). To enable it:
           </p>
@@ -241,7 +241,7 @@ export default function AccessControl() {
       ) : (<>
         <div className="lm-kpis" style={{ gridTemplateColumns: 'repeat(3, minmax(0,1fr))' }}>
           <div className="lm-kpi is-red" style={{ cursor: 'default' }}><span className="lm-kpi-ic">★</span><span className="lm-kpi-val">{counts.super}</span><span className="lm-kpi-lbl">Super admins</span></div>
-          <div className="lm-kpi is-green" style={{ cursor: 'default' }}><span className="lm-kpi-ic">⚑</span><span className="lm-kpi-val">{counts.admin}</span><span className="lm-kpi-lbl">Domain admins</span></div>
+          <div className="lm-kpi is-green" style={{ cursor: 'default' }}><span className="lm-kpi-ic">⚑</span><span className="lm-kpi-val">{counts.admin}</span><span className="lm-kpi-lbl">Authors</span></div>
           <div className="lm-kpi" style={{ cursor: 'default' }}><span className="lm-kpi-ic">▦</span><span className="lm-kpi-val">{DOMAINS.length}</span><span className="lm-kpi-lbl">Exam domains</span></div>
         </div>
 
@@ -249,29 +249,29 @@ export default function AccessControl() {
           <div className="lm-toolbar">
             <label className="lm-search">
               <span aria-hidden="true">⌕</span>
-              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search email or domain" aria-label="Search admins"/>
+              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search email or domain" aria-label="Search authors"/>
             </label>
           </div>
           {loading ? (
             <div className="lm-empty"><b>Loading…</b></div>
           ) : error ? (
-            <div className="lm-empty"><b>Couldn't load admins</b><span>{error}</span><button type="button" className="lm-link" onClick={load}>Try again</button></div>
+            <div className="lm-empty"><b>Couldn't load authors</b><span>{error}</span><button type="button" className="lm-link" onClick={load}>Try again</button></div>
           ) : rows.length === 0 ? (
-            <div className="lm-empty"><b>No admins yet</b><span>Use “Grant access” to add a domain admin.</span></div>
+            <div className="lm-empty"><b>No authors yet</b><span>Use “Grant access” to add an author.</span></div>
           ) : (
             <div className="lm-table-wrap" style={{ display: 'block' }}>
               <table className="lm-table">
-                <thead><tr><th>Admin</th><th>Role</th><th>Domains</th><th>Granted</th><th className="lm-col-actions"><span className="sr-only">Actions</span></th></tr></thead>
+                <thead><tr><th>Name</th><th>Role</th><th>Domains</th><th>Granted</th><th className="lm-col-actions"><span className="sr-only">Actions</span></th></tr></thead>
                 <tbody>
                   {rows.map((a) => (
                     <tr key={a.userId || a.email}>
                       <td>
                         <div className="lm-user">
                           <span className="lm-avatar" style={{ '--c': a.role === 'super_admin' ? '#F06535' : '#475569' }}>{initials(a.email)}</span>
-                          <span className="lm-user-txt"><b>{a.email}</b><span>{a.source === 'env' ? 'From server settings' : a.source === 'user_access' ? 'From user access' : 'Admin access'}</span></span>
+                          <span className="lm-user-txt"><b>{a.email}</b><span>{a.source === 'env' ? 'From server settings' : a.source === 'user_access' ? 'From user access' : 'Author access'}</span></span>
                         </div>
                       </td>
-                      <td><span className={`lm-status ${a.role === 'super_admin' ? 'is-expiring' : 'is-active'}`}>{a.role === 'super_admin' ? 'Super admin' : 'Domain admin'}</span></td>
+                      <td><span className={`lm-status ${a.role === 'super_admin' ? 'is-expiring' : 'is-active'}`}>{a.role === 'super_admin' ? 'Super admin' : 'Author'}</span></td>
                       <td><DomainChips domains={a.domains} all={a.role === 'super_admin'}/></td>
                       <td className="lm-nowrap">{fmt(a.grantedAt)}{a.grantedByEmail ? <div className="lm-muted" style={{ fontSize: 12 }}>by {a.grantedByEmail}</div> : null}</td>
                       <td className="lm-col-actions">

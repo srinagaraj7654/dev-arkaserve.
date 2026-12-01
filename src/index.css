@@ -1141,3 +1141,8 @@ html.dark .dp-field .pf-input { border-color: var(--border); background: rgba(25
 
 /* Admin → Dashboard → Questions Overview period dropdown (SelectField), small to fit the card header */
 .adm-range-select { min-width: 120px; height: 30px; font-size: 12px; font-weight: 600; border-radius: 8px; }
+
+/* Admin form dropdowns (SelectField): full-width fields in Write Questions / Upload, compact answer picker; long lists scroll */
+.adm-full-select { width: 100%; height: 40px; font-size: 14px; font-weight: 500; border-radius: 10px; }
+.adm-answer-select { min-width: 220px; height: 34px; font-size: 13px; font-weight: 600; }
+.dp-list { max-height: 300px; overflow-y: auto; }

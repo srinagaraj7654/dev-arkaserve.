@@ -22,6 +22,16 @@ import {
 /* ─────────────────────────────────────────────
    SVG ICON HELPERS
 ───────────────────────────────────────────── */
+// App (native) Home banner: one motivational line per slide (changes every 4 s, swipeable).
+const MOTIVATION_LINES = [
+  'Small steps every day add up to big results.',
+  'Every mock test brings you closer to your goal.',
+  'Discipline beats motivation — show up today.',
+  'Mistakes are lessons. Review them and grow.',
+  'Your rank is decided by today’s practice.',
+  'Stay consistent — success loves consistency.',
+]
+
 const _sv = (c) => ({fill:'none',stroke:c||'currentColor',strokeWidth:'1.5',strokeLinecap:'round',strokeLinejoin:'round'})
 const DIcDoc     = ({s=18,c}) => <svg width={s} height={s} viewBox="0 0 24 24" {..._sv(c)}><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
 const DIcRepeat  = ({s=18,c}) => <svg width={s} height={s} viewBox="0 0 24 24" {..._sv(c)}><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
@@ -824,6 +834,9 @@ export default function Dashboard({ user, isAdmin = false, planData, onStartTest
   /* ── new sidebar state ── */
   const [activeTab,  setActiveTab_raw] = useState(initialTab)
   const [showNativeMenu, setShowNativeMenu] = useState(false)
+  const [motIdx,     setMotIdx]     = useState(0)       // app Home banner: current motivation slide
+  const [bnavHidden, setBnavHidden] = useState(false)   // app bottom bar: hidden while scrolling down
+  const motTouchX = useRef(null)
 
   // Stack-based tab history — each forward navigation pushes, back pops.
   // Seed with 'home' so there's always a base; if starting at a non-home tab, add it on top.
@@ -844,6 +857,33 @@ export default function Dashboard({ user, isAdmin = false, planData, onStartTest
       window.scrollTo(0, 0)
     }
   }, [activeTab])
+
+  /* App only: bottom bar slides away while scrolling down and comes back on any scroll up.
+     Listens to both the <main> scroller and the window (whichever the WebView actually scrolls);
+     state only changes when the direction flips, so scrolling doesn't re-render every frame. */
+  useEffect(() => {
+    if (!isNative) return
+    setBnavHidden(false)                               // always visible on a newly opened tab
+    const el = mainScrollRef.current
+    let last = 0
+    const onScroll = (e) => {
+      const y = e.currentTarget === window ? window.scrollY : e.currentTarget.scrollTop
+      const dy = y - last
+      if (y < 60 || dy < -4) setBnavHidden(false)      // near the top, or scrolling up → show
+      else if (dy > 8) setBnavHidden(true)             // scrolling down → hide
+      if (Math.abs(dy) > 4) last = y
+    }
+    el?.addEventListener('scroll', onScroll, { passive: true })
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => { el?.removeEventListener('scroll', onScroll); window.removeEventListener('scroll', onScroll) }
+  }, [activeTab])
+
+  /* App only: Home banner motivation slides — next line every 4 s (paused while the app is in the background). */
+  useEffect(() => {
+    if (!isNative || activeTab !== 'home') return
+    const t = setInterval(() => { if (!document.hidden) setMotIdx(i => (i + 1) % MOTIVATION_LINES.length) }, 4000)
+    return () => clearInterval(t)
+  }, [activeTab, motIdx])   // motIdx: a swipe / dot tap restarts the 4 s wait
   const goBackRef = useRef(null)
   useEffect(() => {
     window.__mt_active_tab = initialTab
@@ -1113,6 +1153,66 @@ export default function Dashboard({ user, isAdmin = false, planData, onStartTest
   const trialDaysLeft = Math.max(0, Math.ceil((trialEnd - new Date()) / 86400000))
   const trialActive   = !isPro && trialDaysLeft > 0
   const trialExpired  = !isPro && trialDaysLeft <= 0
+
+  /* ── App (native) Home banner pieces — the title bar was removed on the main tabs, so the banner is the header ── */
+  // Dark-mode + notifications buttons, top-right corner of the banner (same actions the old title bar / web header had).
+  const nativeBannerIcons = () => !isNative ? null : (
+    <div style={{position:'absolute',top:12,right:12,display:'flex',gap:8,zIndex:2}}>
+      {onToggleDark && (
+        <button type="button" onClick={onToggleDark} aria-pressed={darkMode}
+          aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
+          style={{width:36,height:36,display:'flex',alignItems:'center',justifyContent:'center',border:'none',background:'rgba(255,255,255,.2)',borderRadius:11,color:'#fff',cursor:'pointer',touchAction:'manipulation'}}>
+          {darkMode
+            ? <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+            : <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/></svg>}
+        </button>
+      )}
+      <button type="button" onClick={()=>setShowNotifPanel(true)} aria-label="Notifications"
+        style={{width:36,height:36,display:'flex',alignItems:'center',justifyContent:'center',border:'none',background:'rgba(255,255,255,.2)',borderRadius:11,cursor:'pointer',touchAction:'manipulation',position:'relative'}}>
+        <svg width="18" height="18" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" viewBox="0 0 24 24"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+        {notifInbox.some(n=>!n.read) && <span style={{position:'absolute',top:6,right:6,width:8,height:8,background:'#ff3b30',borderRadius:'50%',border:'1.5px solid #fff'}}/>}
+      </button>
+    </div>
+  )
+  // One motivational line per slide: changes every 4 s, swipe left/right, tap a dot to jump.
+  const nativeMotivation = () => !isNative ? null : (
+    <div style={{margin:'2px 0 12px'}}
+      onTouchStart={e => { motTouchX.current = e.touches[0].clientX }}
+      onTouchEnd={e => {
+        if (motTouchX.current == null) return
+        const dx = e.changedTouches[0].clientX - motTouchX.current; motTouchX.current = null
+        if (Math.abs(dx) > 40) setMotIdx(i => (i + (dx < 0 ? 1 : -1) + MOTIVATION_LINES.length) % MOTIVATION_LINES.length)
+      }}>
+      <p key={motIdx} className="db-mot-line" aria-live="polite"
+        style={{margin:0,minHeight:42,fontSize:14,fontWeight:700,color:'#fff',lineHeight:1.5}}>
+        “{MOTIVATION_LINES[motIdx]}”
+      </p>
+      <div style={{display:'flex',alignItems:'center',margin:'2px 0 -10px -3px'}}>
+        {MOTIVATION_LINES.map((_, i) => (
+          // The button is the (36px, index.css phone rule) tap area; the small dot is drawn inside it.
+          <button key={i} type="button" onClick={() => setMotIdx(i)} aria-label={`Motivation ${i + 1}`} aria-current={i===motIdx}
+            style={{display:'flex',alignItems:'center',justifyContent:'center',padding:'0 3px',border:'none',background:'transparent',cursor:'pointer',touchAction:'manipulation'}}>
+            <span style={{display:'block',width:i===motIdx?18:7,height:7,borderRadius:99,
+              // rgba, not #fff: the global dark-mode CSS turns inline pure-white backgrounds dark (index.css)
+              background:i===motIdx?'rgba(255,255,255,.98)':'rgba(255,255,255,.45)',transition:'width .25s, background .25s'}}/>
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+  // Trial reminder: only in the LAST 3 DAYS of the free trial (not earlier, not after it ended).
+  const nativeTrialCard = () => !(isNative && trialActive && trialDaysLeft <= 3) ? null : (
+    <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:10,padding:'10px 14px',margin:'0 0 16px',
+      borderRadius:14,background:'#FFF1EB',border:'1px solid #fec9b0'}}>
+      <span style={{fontSize:12.5,fontWeight:700,color:'#c2410c'}}>
+        🔥 {trialDaysLeft===1 ? 'Last day' : `${trialDaysLeft} days`} left in free trial
+      </span>
+      <button type="button" onClick={()=>setActiveTab('subscriptions')}
+        style={{fontSize:11.5,fontWeight:800,color:'#fff',background:'#F06535',border:'none',borderRadius:9,padding:'6px 12px',cursor:'pointer',flexShrink:0,whiteSpace:'nowrap',touchAction:'manipulation'}}>
+        Upgrade →
+      </button>
+    </div>
+  )
   const trialEndStr   = trialEnd.toLocaleDateString('en-IN',{ day:'numeric', month:'short', year:'numeric' })
 
   /* exams the user registered for (free → just their pick; pro → whole group) */
@@ -1541,6 +1641,9 @@ export default function Dashboard({ user, isAdmin = false, planData, onStartTest
       {isNative && (() => {
         const isPrimary = ['home','explore','performance','studyplan','profile'].includes(activeTab)
         const TITLES = {home:'Home',explore:'Explore Exams',performance:'My Progress',studyplan:'Study Planner',profile:'Profile',weakareas:'Weak Areas',prediction:'AI Prediction',subscriptions:'Subscriptions',billing:'Billing',settings:'Settings',help:'Help & Support'}
+        // Main tabs (the 5 in the bottom bar) have no title bar: the bottom bar already shows where you are,
+        // and Home's banner carries the bell + dark-mode buttons. Inner pages keep this bar for the ← back button.
+        if (isPrimary) return null
         return (
           <div style={{background:'#111',paddingTop:'env(safe-area-inset-top,0px)',position:'sticky',top:0,zIndex:100,borderBottom:'1px solid rgba(255,255,255,.08)',boxShadow:'0 2px 8px rgba(0,0,0,.3)'}}>
             <div style={{height:54,display:'flex',alignItems:'center',padding:'0 16px',gap:10}}>
@@ -1829,7 +1932,9 @@ export default function Dashboard({ user, isAdmin = false, planData, onStartTest
         {/* ══ MAIN CONTENT ══ */}
         <main ref={mainScrollRef} className="flex-1 min-w-0 overflow-y-auto flex flex-col" style={{overflowX:'clip',background: isNative?(cd?'#000':'#f2f2f7'):'#fff'}}>
           <div className="flex-1 py-6 px-4 sm:px-8 lg:px-12" style={{maxWidth:'100%',boxSizing:'border-box',
-            ...(isNative ? {paddingBottom:'calc(76px + env(safe-area-inset-bottom,0px))',paddingLeft:16,paddingRight:16,paddingTop:14} : {})
+            ...(isNative ? {paddingBottom:'calc(92px + env(safe-area-inset-bottom,0px))',paddingLeft:16,paddingRight:16,
+              // main tabs have no title bar → keep the content below the phone's status bar
+              paddingTop:['home','explore','performance','studyplan','profile'].includes(activeTab) ? 'calc(env(safe-area-inset-top,0px) + 14px)' : 14} : {})
           }}>
 
             {/* ── HOME tab ── */}
@@ -1965,18 +2070,21 @@ export default function Dashboard({ user, isAdmin = false, planData, onStartTest
                         marginBottom:22,padding:'22px 20px'}}>
                         <div style={{position:'absolute',left:0,top:0,bottom:0,width:4,background:'rgba(255,255,255,.3)'}}/>
                         <div style={{position:'absolute',top:-50,right:-30,width:180,height:180,borderRadius:'50%',background:'radial-gradient(circle,rgba(0,0,0,.15) 0%,transparent 70%)',pointerEvents:'none'}}/>
+                        {nativeBannerIcons()}
                         <div style={{display:'flex',alignItems:'center',gap:24,justifyContent:'space-between',position:'relative'}}>
                           <div style={{flex:1,minWidth:0}}>
-                            <div style={{fontSize:13,fontWeight:700,color:'#fff',marginBottom:6,display:'flex',alignItems:'center',gap:6}}>
+                            <div style={{fontSize:13,fontWeight:700,color:'#fff',marginBottom:6,display:'flex',alignItems:'center',gap:6,...(isNative&&{minHeight:36,paddingRight:88})}}>
                               <span style={{fontSize:16}}>👋</span>
                               <span>Hi, {(u=>{const fn=u.split(/[\s._@]/)[0];return fn.charAt(0).toUpperCase()+fn.slice(1)})(userName)}!</span>
                             </div>
                             <h1 style={{fontSize:18,fontWeight:800,color:'#fff',letterSpacing:'-.01em',lineHeight:1.3,margin:'0 0 10px',whiteSpace:'nowrap'}}>
                               Prepare Smarter, Score Higher
                             </h1>
-                            <p style={{margin:0,fontSize:13,color:'rgba(255,255,255,.95)',fontWeight:500,lineHeight:1.7,maxWidth:380}}>
-                              Full-length mock tests, topic-wise practice, and detailed analytics — everything you need to crack your exam.
-                            </p>
+                            {isNative ? nativeMotivation() : (
+                              <p style={{margin:0,fontSize:13,color:'rgba(255,255,255,.95)',fontWeight:500,lineHeight:1.7,maxWidth:380}}>
+                                Full-length mock tests, topic-wise practice, and detailed analytics — everything you need to crack your exam.
+                              </p>
+                            )}
                           </div>
                           <div className="ht-hero-illus" style={{display:'flex',alignItems:'flex-end',justifyContent:'center'}}>
                             <img
@@ -1994,6 +2102,8 @@ export default function Dashboard({ user, isAdmin = false, planData, onStartTest
                           </div>
                         </div>
                       </div>
+
+                      {nativeTrialCard()}
 
                       {/* POPULAR EXAM CATEGORIES */}
                       <div style={{marginBottom:24}}>
@@ -2287,7 +2397,8 @@ export default function Dashboard({ user, isAdmin = false, planData, onStartTest
                     {/* Target exam banner */}
                     <div style={{background:`linear-gradient(135deg,${selHex} 0%,${selHex}cc 100%)`,borderRadius:20,padding:'22px 20px',marginBottom:16,color:'#fff',position:'relative',overflow:'hidden'}}>
                       <div style={{position:'absolute',right:-24,top:-24,width:130,height:130,borderRadius:'50%',background:'rgba(255,255,255,.08)',pointerEvents:'none'}}/>
-                      <div style={{fontSize:10,fontWeight:700,color:'rgba(255,255,255,.7)',letterSpacing:'.1em',textTransform:'uppercase',marginBottom:4}}>Your Target Exam</div>
+                      {nativeBannerIcons()}
+                      <div style={{fontSize:10,fontWeight:700,color:'rgba(255,255,255,.7)',letterSpacing:'.1em',textTransform:'uppercase',marginBottom:4,paddingRight:88}}>Your Target Exam</div>
                       <div style={{fontSize:20,fontWeight:900,lineHeight:1.2,marginBottom:2}}>{selectedGroup?.exams?.find(e=>e.id===selectedExamId)?.name||selectedGroup?.label||'Your Exam'}</div>
                       <div style={{fontSize:12,color:'rgba(255,255,255,.8)',marginBottom:daysToExam!=null?10:16}}>{shortLbl2(selectedGroup?.label||'')}</div>
                       {daysToExam!=null&&(
@@ -2295,12 +2406,15 @@ export default function Dashboard({ user, isAdmin = false, planData, onStartTest
                           {daysToExam}d until exam
                         </div>
                       )}
+                      {nativeMotivation()}
                       <button
                         onClick={()=>onStartTest?.('mock',selectedExamId)}
                         style={{display:'block',background:'#fff',color:selHex,border:'none',borderRadius:12,padding:'11px 22px',fontSize:13,fontWeight:900,cursor:'pointer',touchAction:'manipulation'}}>
                         Start First Mock Test →
                       </button>
                     </div>
+
+                    {nativeTrialCard()}
 
                     {/* Quick actions */}
                     <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:12,marginBottom:16}}>
@@ -2373,16 +2487,19 @@ export default function Dashboard({ user, isAdmin = false, planData, onStartTest
                     padding:isNative?'20px 18px':'24px 24px 24px 30px',minHeight:isNative?140:160}}>
                     <div style={{position:'absolute',left:0,top:0,bottom:0,width:4,background:'rgba(255,255,255,.3)'}}/>
                     <div style={{position:'absolute',top:-50,right:-30,width:200,height:200,borderRadius:'50%',background:'radial-gradient(circle,rgba(0,0,0,.15) 0%,transparent 70%)',pointerEvents:'none'}}/>
+                    {nativeBannerIcons()}
                     <div style={{display:'flex',alignItems:'center',gap:12,position:'relative'}}>
                       <div style={{flex:'1 1 auto',minWidth:0,...(!isNative&&{maxWidth:'62%'})}}>
-                        <h1 style={{fontSize:21,fontWeight:900,color:'#fff',letterSpacing:'-.03em',lineHeight:1.25,margin:'0 0 6px'}}>
+                        <h1 style={{fontSize:21,fontWeight:900,color:'#fff',letterSpacing:'-.03em',lineHeight:1.25,margin:'0 0 6px',...(isNative&&{paddingRight:88,minHeight:36})}}>
                           {greeting}, {firstName}! 👋
                         </h1>
-                        <p style={{margin:'0 0 14px',fontSize:12.5,color:'rgba(255,255,255,.85)',lineHeight:1.65,maxWidth:400}}>
-                          {history.length>0
-                            ?`Keep going! You've completed ${history.length} mock test${history.length===1?'':'s'}. Your consistency is paying off.`
-                            :'Welcome! Start your first mock test and begin tracking your progress.'}
-                        </p>
+                        {isNative ? nativeMotivation() : (
+                          <p style={{margin:'0 0 14px',fontSize:12.5,color:'rgba(255,255,255,.85)',lineHeight:1.65,maxWidth:400}}>
+                            {history.length>0
+                              ?`Keep going! You've completed ${history.length} mock test${history.length===1?'':'s'}. Your consistency is paying off.`
+                              :'Welcome! Start your first mock test and begin tracking your progress.'}
+                          </p>
+                        )}
                       </div>
                       {/* Hero illustration — hidden below 600px to keep banner compact */}
                       <div className="hero-illus" style={{flexShrink:0,position:'relative',alignSelf:'flex-end'}}>
@@ -2427,6 +2544,8 @@ export default function Dashboard({ user, isAdmin = false, planData, onStartTest
                     )
                   })()}
                 </div>
+
+                {nativeTrialCard()}
 
                 {/* ── MAIN LAYOUT (main-area + right sidebar) ── */}
                 <div className="db-three">
@@ -4335,13 +4454,19 @@ export default function Dashboard({ user, isAdmin = false, planData, onStartTest
       {/* ══ NATIVE APP BOTTOM NAV — only in Capacitor APK, never in web browser ══ */}
       {isNative && (<>
         <style>{`
-          .db-bnav{position:fixed;bottom:0;left:0;right:0;z-index:200;padding-bottom:env(safe-area-inset-bottom,0px);box-shadow:0 -1px 0 rgba(0,0,0,.1),0 -6px 24px rgba(0,0,0,.08)}
-          .db-bnav-inner{display:flex;width:100%;height:62px}
-          .db-bnav-btn{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border:none;background:none;cursor:pointer;-webkit-tap-highlight-color:transparent;padding:6px 2px;position:relative;min-width:0;touch-action:manipulation}
-          .db-bnav-pill{position:absolute;top:6px;width:32px;height:3px;border-radius:99px;background:#F06535}
-          .db-bnav-lbl{font-size:9px;font-weight:700;line-height:1;letter-spacing:.02em}
+          /* Classic floating tab bar: rounded bar above the bottom edge, highlighted pill behind the active tab */
+          .db-bnav{position:fixed;left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:200;border-radius:32px;border:1px solid rgba(255,255,255,.08);box-shadow:0 10px 30px rgba(0,0,0,.35);overflow:hidden;transition:transform .25s ease, opacity .25s ease}
+          /* Scrolling down slides the bar below the screen edge; scrolling up brings it back */
+          .db-bnav.is-hidden{transform:translateY(calc(100% + 24px + env(safe-area-inset-bottom,0px)));opacity:0;pointer-events:none}
+          /* Home banner: each motivation line fades/slides in */
+          .db-mot-line{animation:dbMotIn .45s ease}
+          @keyframes dbMotIn{from{opacity:0;transform:translateX(14px)}to{opacity:1;transform:none}}
+          .db-bnav-inner{display:flex;width:100%;height:64px;padding:5px;box-sizing:border-box;gap:2px}
+          .db-bnav-btn{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border:none;background:transparent;cursor:pointer;-webkit-tap-highlight-color:transparent;padding:4px 2px;position:relative;min-width:0;touch-action:manipulation;border-radius:26px;transition:background .15s}
+          .db-bnav-btn.is-act{background:rgba(240,101,53,.16)}
+          .db-bnav-lbl{font-size:11px;font-weight:600;line-height:1;letter-spacing:.01em}
         `}</style>
-        <nav className="db-bnav" style={{background:'#111',borderTop:'1px solid rgba(255,255,255,.08)'}}>
+        <nav className={`db-bnav${bnavHidden ? ' is-hidden' : ''}`} style={{background:'rgba(28,28,30,.97)'}}>
           <div className="db-bnav-inner">
             {[
               { id:'home',        label:'Home',
@@ -4356,10 +4481,9 @@ export default function Dashboard({ user, isAdmin = false, planData, onStartTest
                 icon:<><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></> },
             ].map(({id, label, icon}) => {
               const isAct = activeTab === id
-              const col = isAct ? '#F06535' : 'rgba(255,255,255,.4)'
+              const col = isAct ? '#F06535' : 'rgba(255,255,255,.72)'
               return (
-                <button key={id} className="db-bnav-btn" onClick={() => setActiveTab(id)}>
-                  {isAct && <span className="db-bnav-pill"/>}
+                <button key={id} className={`db-bnav-btn${isAct ? ' is-act' : ''}`} onClick={() => setActiveTab(id)} aria-current={isAct ? 'page' : undefined}>
                   <svg width="22" height="22" viewBox="0 0 24 24" fill="none"
                     stroke={col} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
                     style={{transition:'stroke .15s',flexShrink:0}}>

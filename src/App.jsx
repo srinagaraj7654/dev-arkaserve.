@@ -106,7 +106,7 @@ const IDLE_WARNING  = 60 * 1000
    Supabase `user_access` table (renamed from user_roles) — they land on the Admin panel after login and get admin access.
    Front-end only: Supabase row-level security still applies to admin data. Remove an email
    (or empty the list) to take the access away. */
-const HARDCODED_SUPER_ADMINS = ['nagaraj2k06@gmail.com', 'arkaaserve@gmail.com', 'chigullaakhil@gmail.com', 'drn@arkaserve.com']
+const HARDCODED_SUPER_ADMINS = ['nagaraj2k06@gmail.com', 'arkaaserve@gmail.com', 'drn@arkaserve.com']
 const isHardcodedSuperAdmin = (u) => HARDCODED_SUPER_ADMINS.includes((u?.email || '').trim().toLowerCase())
 
 export default function App() {

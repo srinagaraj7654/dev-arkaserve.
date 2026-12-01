@@ -175,6 +175,13 @@ export default function PerformancePage({ history = [], user, darkMode = false, 
         @media(max-width:640px){
           .pp-kpi-grid{grid-template-columns:1fr 1fr!important}
           .pp-two-col{flex-direction:column!important}
+          /* Test History on phones: name/date on the first line, the numbers on a full-width second line
+             (in one line the fixed number columns squeezed the date to one letter per line and pushed "View" off). */
+          .pp-hist-head{padding:0 12px 10px!important}
+          .pp-hist-testlbl{display:none}
+          .pp-hist-row{flex-wrap:wrap;padding:12px;row-gap:10px}
+          .pp-hist-stats{width:100%;gap:6px!important}
+          .pp-hist-stats > *{flex:1 1 0;min-width:0!important;text-align:center!important}
         }
       `}</style>
 
@@ -521,9 +528,9 @@ export default function PerformancePage({ history = [], user, darkMode = false, 
           {unlocked && hasData ? (
             <div>
               {/* Column headers */}
-              <div style={{ display:'flex', alignItems:'center', gap:12, padding:'0 18px 10px', borderBottom:`1px solid ${border}`, marginBottom:8 }}>
-                <span style={{ fontSize:10.5, fontWeight:700, color:muted, textTransform:'uppercase', letterSpacing:'.07em', flex:1 }}>Test</span>
-                <div style={{ display:'flex', alignItems:'center', gap:14, flexShrink:0 }}>
+              <div className="pp-hist-head" style={{ display:'flex', alignItems:'center', gap:12, padding:'0 18px 10px', borderBottom:`1px solid ${border}`, marginBottom:8 }}>
+                <span className="pp-hist-testlbl" style={{ fontSize:10.5, fontWeight:700, color:muted, textTransform:'uppercase', letterSpacing:'.07em', flex:1 }}>Test</span>
+                <div className="pp-hist-stats" style={{ display:'flex', alignItems:'center', gap:14, flexShrink:0 }}>
                   <span style={{ fontSize:10.5, fontWeight:700, color:muted, textTransform:'uppercase', letterSpacing:'.07em', minWidth:40, textAlign:'right' }}>Score</span>
                   <span style={{ fontSize:10.5, fontWeight:700, color:'#10b981', textTransform:'uppercase', letterSpacing:'.07em', minWidth:32, textAlign:'right' }}>Cor</span>
                   <span style={{ fontSize:10.5, fontWeight:700, color:'#ef4444', textTransform:'uppercase', letterSpacing:'.07em', minWidth:32, textAlign:'right' }}>Wrg</span>
@@ -542,9 +549,9 @@ export default function PerformancePage({ history = [], user, darkMode = false, 
                     </span>
                     <div style={{ flex:1, minWidth:0 }}>
                       <div style={{ fontSize:13, fontWeight:700, color:txt, whiteSpace:'nowrap', overflow:'hidden', textOverflow:'ellipsis' }}>{r.displayName}</div>
-                      <div style={{ fontSize:11, color:muted, marginTop:2 }}>{r.date}</div>
+                      <div style={{ fontSize:11, color:muted, marginTop:2, whiteSpace:'nowrap' }}>{r.date}</div>
                     </div>
-                    <div style={{ display:'flex', alignItems:'center', gap:14, flexShrink:0 }}>
+                    <div className="pp-hist-stats" style={{ display:'flex', alignItems:'center', gap:14, flexShrink:0 }}>
                       <span style={{ fontWeight:900, color:pctColor, fontSize:16, letterSpacing:'-.03em', minWidth:40, textAlign:'right' }}>{r.pct}%</span>
                       <span style={{ color:'#10b981', fontWeight:700, fontSize:12, minWidth:32, textAlign:'right' }}>{r.correct_count||0}</span>
                       <span style={{ color:'#ef4444', fontWeight:700, fontSize:12, minWidth:32, textAlign:'right' }}>{r.wrong_count||0}</span>
