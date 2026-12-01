@@ -230,14 +230,17 @@ export default function App() {
     }
 
     // Save pending_categories (selected pre-login) to Supabase if user doesn't have them yet
+    let needsCategory = false
     if (isNative) {
       const existing = u?.user_metadata?.selected_categories
       if (!existing || !existing.length) {
+        let pendingCats = []
         try {
           const raw = localStorage.getItem('mt-pending-cats')
           if (raw) {
             const cats = JSON.parse(raw)
             if (cats.length) {
+              pendingCats = cats
               supabase.auth.updateUser({ data: { selected_categories: cats } }).then(({ data }) => {
                 try { localStorage.removeItem('mt-pending-cats') } catch {}
                 if (data?.user) setUser(data.user)
@@ -245,6 +248,9 @@ export default function App() {
             }
           }
         } catch {}
+        // No exam domain saved and none picked on this phone before sign-in (e.g. a new account on a phone where
+        // the first-launch category page was already done) → show the "Choose Your Exam Category" page first.
+        needsCategory = !pendingCats.length
       }
     }
 
@@ -257,8 +263,10 @@ export default function App() {
       }
       window.scrollTo(0, 0)
     } else {
-      // Native only: show onboarding wizard for first-time users
-      if (isNative && !u?.user_metadata?.onboarding_complete) {
+      // Native only: first-time users choose their exam domain (full page), then the onboarding wizard
+      if (needsCategory) {
+        setPage('category-select')
+      } else if (isNative && !u?.user_metadata?.onboarding_complete) {
         setPage('onboarding')
       } else {
         setDashTab('home'); setPage(await resolvePostAuthPage(u))
@@ -747,6 +755,8 @@ export default function App() {
       const { data } = await supabase.auth.updateUser({ data: { selected_categories: cats } })
       if (data?.user) setUser(data.user)
     } catch {}
+    // First-time user (chose the domain right after sign-in) → onboarding next; otherwise back to the dashboard.
+    if (isNative && !user?.user_metadata?.onboarding_complete) { setPage('onboarding'); return }
     setDashTab('home')
     setPage('dashboard')
   }
@@ -927,11 +937,13 @@ export default function App() {
             onSkip={handleOnboardingSkip}
           />
         )}
+        {/* isChanging only when the account already has categories: a first-time signed-in user gets the
+            first-time wording ("Continue →"), changing from Profile gets "Save Changes". */}
         {page === 'category-select' && isNative && (
           <div style={{position:'fixed',inset:0,zIndex:9999,overflowY:'auto',WebkitOverflowScrolling:'touch'}}>
             <CategorySelectionPage
               initialCategories={user?.user_metadata?.selected_categories || []}
-              isChanging={!!user}
+              isChanging={!!user && (user.user_metadata?.selected_categories || []).length > 0}
               onContinue={user ? handleCategorySelectChange : handleCategorySelectFirst}
             />
           </div>
