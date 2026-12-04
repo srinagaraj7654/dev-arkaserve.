@@ -1,4 +1,5 @@
 ﻿import { useState, useEffect } from 'react'
+import { Browser } from '@capacitor/browser'
 import { supabase } from '../supabase.js'
 import { previousPapers } from '../data/userData.js'
 import Footer from '../components/Footer.jsx'
@@ -468,6 +469,9 @@ export default function PreviousPapersPage({ onNav, user, onLogout, isNative }) 
                 <div style={{ display:'flex', alignItems:'center', gap:8, flexShrink:0 }}>
                   {p.pdf ? (
                     <a href={p.pdf} target="_blank" rel="noopener noreferrer"
+                      // App: a target="_blank" link does nothing inside the Android/iOS WebView → open the PDF in the
+                      // in-app browser instead (same plugin as Google sign-in). Website: normal link.
+                      onClick={isNative ? (e) => { e.preventDefault(); Browser.open({ url: p.pdf, toolbarColor: '#F06535' }).catch(() => { window.location.href = p.pdf }) } : undefined}
                       style={{ display:'flex', alignItems:'center', gap:5, background:'#F06535', border:'none', borderRadius:8, color:'#fff', fontSize:12.5, fontWeight:700, padding:'8px 14px', cursor:'pointer', textDecoration:'none', whiteSpace:'nowrap' }}
                       onMouseOver={e => e.currentTarget.style.background = '#e5512f'}
                       onMouseOut={e => e.currentTarget.style.background = '#F06535'}>
@@ -475,22 +479,25 @@ export default function PreviousPapersPage({ onNav, user, onLogout, isNative }) 
                       PDF
                     </a>
                   ) : (
-                    <span style={{ display:'flex', alignItems:'center', gap:5, background:'rgba(232,90,44,.12)', border:'none', borderRadius:8, color:'#F06535', fontSize:12.5, fontWeight:700, padding:'8px 14px', whiteSpace:'nowrap', opacity:.7 }}>
+                    <span title="PDF not available yet" style={{ display:'flex', alignItems:'center', gap:5, background:'rgba(232,90,44,.12)', border:'none', borderRadius:8, color:'#F06535', fontSize:12.5, fontWeight:700, padding:'8px 14px', whiteSpace:'nowrap', opacity:.7 }}>
                       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                      PDF
+                      PDF soon
                     </span>
                   )}
-                  <button onClick={() => onNav?.('auth')}
+                  {/* Sign-up prompt only for visitors — a signed-in user was sent back to the sign-in page by it */}
+                  {!user && <button onClick={() => onNav?.('auth')}
                     style={{ background:'none', border:'1.5px solid #fec9b0', borderRadius:8, color:'#F06535', fontSize:12.5, fontWeight:700, padding:'7px 14px', cursor:'pointer', whiteSpace:'nowrap', transition:'all .15s' }}
                     onMouseOver={e => { e.currentTarget.style.background = '#F06535'; e.currentTarget.style.color = '#fff' }}
                     onMouseOut={e => { e.currentTarget.style.background = 'none'; e.currentTarget.style.color = '#F06535' }}>
                     Sign up to attempt
-                  </button>
+                  </button>}
                 </div>
               </div>
             )})}
           </div>
 
+          {/* Sign-up note + "Start Free" box: visitors only (signed-in users were being asked to sign up again) */}
+          {!user && (<>
           {/* Footer note */}
           <p style={{ fontSize:12, color:'#94a3b8', marginTop:14, marginBottom:32, display:'flex', alignItems:'center', gap:5 }}>
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>
@@ -533,6 +540,7 @@ export default function PreviousPapersPage({ onNav, user, onLogout, isNative }) 
               </div>
             </div>
           </div>
+          </>)}
 
         </div>
       </div>

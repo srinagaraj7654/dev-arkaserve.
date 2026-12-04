@@ -4414,8 +4414,9 @@ export default function Dashboard({ user, isAdmin = false, planData, onStartTest
         </>
       )}
 
-      {/* ══ NATIVE APP BOTTOM NAV — only in Capacitor APK, never in web browser ══ */}
-      {isNative && (<>
+      {/* ══ NATIVE APP BOTTOM NAV — only in Capacitor APK, never in web browser ══
+          Hidden while editing in the Profile section (Edit Profile / Privacy), as QA asked. */}
+      {isNative && !(activeTab === 'profile' && (profileEdit || privacyView)) && (<>
         <style>{`
           /* Classic floating tab bar: rounded bar above the bottom edge, highlighted pill behind the active tab */
           .db-bnav{position:fixed;left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:200;border-radius:32px;border:1px solid rgba(255,255,255,.08);box-shadow:0 10px 30px rgba(0,0,0,.35);overflow:hidden;transition:transform .25s ease, opacity .25s ease}

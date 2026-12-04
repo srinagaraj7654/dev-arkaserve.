@@ -149,6 +149,14 @@ export default function App() {
     document.documentElement.classList.toggle('dark', darkMode)
     try { localStorage.setItem('mt-dark', darkMode ? '1' : '0') } catch {}
   }, [darkMode])
+  // Day/night switch: put the `dark` class on the page BEFORE React re-renders. Pages pick their colours by
+  // reading that class while rendering, so setting it only in the effect above (which runs after the render)
+  // left most of the page in the old colours until some later re-render — the switch looked slow.
+  const toggleDark = useCallback(() => {
+    const next = !document.documentElement.classList.contains('dark')
+    document.documentElement.classList.toggle('dark', next)
+    setDarkMode(next)
+  }, [])
 
   const [idleWarning,       setIdleWarning]       = useState(false)
   const [showProfilePopup,  setShowProfilePopup]  = useState(false)
@@ -895,7 +903,7 @@ export default function App() {
 
 
       {!isNative && isPublic && page !== 'auth' && page !== 'us-exams' && !page.startsWith('exams') && page !== 'cutoffs' && page !== 'papers' && (
-        <Navbar currentPage={page} onNav={nav} user={user} onLogout={handleLogout} userRole={userRole} darkMode={darkMode} onToggleDark={() => setDarkMode(d => !d)} />
+        <Navbar currentPage={page} onNav={nav} user={user} onLogout={handleLogout} userRole={userRole} darkMode={darkMode} onToggleDark={toggleDark} />
       )}
 
       <main className="flex-1">
@@ -977,7 +985,7 @@ export default function App() {
             onTabChange={setDashTab}
             onResumeTest={resumeTest}
             darkMode={darkMode}                          // UI: header dark-mode switch
-            onToggleDark={() => setDarkMode(d => !d)}
+            onToggleDark={toggleDark}
           />
         )}
         {page === 'practice'       && (

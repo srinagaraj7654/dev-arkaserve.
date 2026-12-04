@@ -580,7 +580,8 @@ export default function PerformancePage({ history = [], user, darkMode = false, 
               </>) : (<>
                 <div style={{ fontSize:16, fontWeight:800, color:txt, marginBottom:6 }}>No tests yet</div>
                 <div style={{ fontSize:13, color:muted }}>
-                  {unlocked ? 'No tests in this time range — try “All”' : `Complete ${UNLOCK_AT} mock tests to unlock performance analytics`}
+                  {unlocked ? 'No tests in this time range — try “All”'
+                    : `Your test history and scores will appear here after your first mock test. Complete ${UNLOCK_AT} mock tests to unlock performance analytics.`}
                 </div>
               </>)}
               {onNav && (
