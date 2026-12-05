@@ -4,6 +4,7 @@ import { supabase } from '../supabase.js'
 import { Browser } from '@capacitor/browser'
 import { App as CapApp } from '@capacitor/app'
 import { toast } from '../toast.js'
+import { parseAppAuthLink } from '../auth/appAuthLink.js'
 
 const isNative = import.meta.env.VITE_IS_NATIVE === 'true'
 
@@ -115,20 +116,22 @@ export default function AuthScreen({ onAuth, onBack, onNav, initialMode = 'login
     // Custom scheme fallback: intent:// relay on the website fires com.arkaserve.prep://
     //   for devices where App Links verification hasn't completed yet.
     CapApp.addListener('appUrlOpen', async ({ url }) => {
-      const isAppLink = url.startsWith('https://prep.arkaserve.com/login-callback')
-      const isCustomScheme = url.startsWith('com.arkaserve.prep://login-callback')
-      if (!isAppLink && !isCustomScheme) return
+      // Node server sign-in: ?mt_auth=<sealed code> (redeemed by the server); direct Supabase: ?code=<PKCE code>.
+      const link = parseAppAuthLink(url)
+      if (!link) return
       if (oauthRef.current.handled) return
       oauthRef.current.handled    = true
       oauthRef.current.inProgress = false
       Browser.close()
       // Keep spinner showing during exchangeCodeForSession to prevent login page flash
-      const code = new URL(url).searchParams.get('code')
-      if (code) {
-        const { data, error } = await supabase.auth.exchangeCodeForSession(code)
+      if (link.code) {
+        const { data, error } = await supabase.auth.exchangeCodeForSession(link.code)
         if (!error && data?.user) {
           onAuthRef.current(data.user); return
         }
+        if (error?.message) toast(error.message, 'error')
+      } else if (link.error) {
+        toast(link.error, 'error')
       }
       // code missing or exchange failed — release lock and reset UI
       setGoogleLoad(false)

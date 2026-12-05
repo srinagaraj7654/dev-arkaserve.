@@ -113,9 +113,11 @@ export const serverAuth = {
     } catch (e) { return { data: { user: null, session: null }, error: errOf(e) } }
   },
 
-  /** Web: the browser goes to the server, which talks to Supabase/Google and comes back with #mt_auth=… */
+  /** Web: the browser goes to the server, which talks to Supabase/Google and comes back with #mt_auth=…
+   *  App: the browser tab goes to the server with return=app; afterwards the server opens the app via
+   *  com.arkaserve.prep://login-callback?mt_auth=… and AuthScreen redeems it (exchangeCodeForSession below). */
   async signInWithOAuth({ provider, options = {} }) {
-    const back = options.redirectTo || window.location.origin
+    const back = import.meta.env.VITE_IS_NATIVE === 'true' ? 'app' : (options.redirectTo || window.location.origin)
     const url = `${AUTH_API}/api/auth/oauth/${encodeURIComponent(provider)}/start?return=${encodeURIComponent(back)}`
     if (!options.skipBrowserRedirect) window.location.assign(url)
     return { data: { provider, url }, error: null }
