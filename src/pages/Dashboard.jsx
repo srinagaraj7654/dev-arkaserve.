@@ -1360,7 +1360,14 @@ export default function Dashboard({ user, isAdmin = false, planData, onStartTest
     const planId = (planName || '').toLowerCase()
     setPayingPlan(planId)
     try {
-      await startCheckout({ user, plan: planId })   // redirects to Stripe on success
+      // Cashfree (website) or Stripe fallback: redirects. Cashfree in the app: returns after the payment tab closes.
+      const res = await startCheckout({ user, plan: planId })
+      if (res) {
+        if (res.ok) toast(`Payment successful! Your ${res.plan} plan is now active.`, 'success')
+        else if (res.cancelled) toast('Payment not completed — no charge was made. You can try again anytime.', 'info')
+        else toast('Payment received! Your plan is being activated — this can take a minute.', 'info')
+        setPayingPlan('')
+      }
     } catch (e) {
       toast(e?.message || 'Could not start checkout. Please try again.', 'error')
       setPayingPlan('')

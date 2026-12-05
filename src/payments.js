@@ -1,18 +1,25 @@
-// payments.js — subscription checkout: Stripe (default) or Cashfree (VITE_PAYMENT_PROVIDER=cashfree, web only).
+// payments.js — subscription checkout: Cashfree FIRST (Node server, VITE_ACCESS_API_URL), Stripe FALLBACK (Python API).
+//   Cashfree: the Node server decides the price, records the transaction and activates the plan only after Cashfree
+//   reports the order PAID.
+//     Website → the Cashfree SDK redirects to Cashfree and comes back to /?sub=cf&order_id=… (handleCheckoutReturn).
+//     App     → checkout opens in a browser tab (UPI apps / bank OTP pages work there); when the tab is closed the
+//               app asks the server whether the order was paid.
+//   Stripe fallback: used only when Cashfree can't START (no payment server in this build, server unreachable,
+//   Cashfree not configured / erroring, checkout page won't open). Problems the student must fix (not signed in,
+//   bad plan) are shown instead of switching to Stripe.
+import { Browser } from '@capacitor/browser'
 import { supabase, SERVER_MODE } from './supabase.js'
 import { syncPlanOnServer } from './data/userData.js'
 import { setServerUser } from './auth/serverAuth.js'
 import { createCheckout, confirmCheckout } from './api.js'
 
-/* ── Cashfree (through the Node server; price decided by the server) ──────────────────────────────
-   Off unless VITE_PAYMENT_PROVIDER=cashfree on the WEB build (the Android/iOS app keeps Stripe).
-   If Cashfree can't START a payment (server down/not configured, Cashfree error, SDK won't load),
-   checkout falls back to Stripe below — the student can always pay. */
-export const PAYMENT_PROVIDER = import.meta.env.VITE_IS_NATIVE !== 'true' && import.meta.env.VITE_PAYMENT_PROVIDER === 'cashfree' ? 'cashfree' : 'stripe'
+export const PAYMENT_PROVIDER = 'cashfree'          // primary provider (Stripe is the automatic fallback)
+const IS_NATIVE = import.meta.env.VITE_IS_NATIVE === 'true'
 const PAY_API = (import.meta.env.VITE_ACCESS_API_URL || '').replace(/\/+$/, '')
 const CASHFREE_SDK = 'https://sdk.cashfree.com/js/v3/cashfree.js'
 
-class NoFallback extends Error {}            // the student must fix something (sign in / plan) — don't switch to Stripe
+class NoFallback extends Error {}            // the student must fix something — don't switch to Stripe
+class CashfreeUnavailable extends Error {}   // Cashfree can't start → use Stripe
 
 async function payApi(path, body) {
   const { data } = await supabase.auth.getSession()
@@ -36,46 +43,95 @@ function loadCashfreeSdk() {
   })
 }
 
-async function startCashfree(planId) {
-  const res = await payApi('/api/payments/cashfree/order', { plan: planId })
-  if ([400, 401, 403].includes(res.status)) {
+/** POST /cashfree/order → { order_id, payment_session_id, mode } */
+async function createCashfreeOrder(planId) {
+  if (!PAY_API) throw new CashfreeUnavailable('no payment server in this build')
+  let res
+  try { res = await payApi('/api/payments/cashfree/order', { plan: planId, client: IS_NATIVE ? 'app' : 'web' }) }
+  catch (e) { throw new CashfreeUnavailable(e?.message || 'payment server unreachable') }
+  if (res.status === 401) throw new NoFallback('Please log in to subscribe.')
+  if ([400, 403].includes(res.status)) {
     const j = await res.json().catch(() => ({}))
-    throw new NoFallback(res.status === 401 ? 'Please log in to subscribe.' : (j.error || 'Could not start checkout.'))
+    throw new NoFallback(j.error || 'Could not start checkout.')
   }
-  if (!res.ok) throw new Error(`payment server answered ${res.status}`)
-  const { payment_session_id, mode } = await res.json()
-  if (!payment_session_id) throw new Error('no payment session')
-  const Cashfree = await loadCashfreeSdk()
-  const result = await Cashfree({ mode: mode === 'production' ? 'production' : 'sandbox' })
-    .checkout({ paymentSessionId: payment_session_id, redirectTarget: '_self' })   // leaves the site on success
-  if (result?.error) throw new Error(result.error.message || 'Cashfree checkout error')
+  if (!res.ok) throw new CashfreeUnavailable(`payment server answered ${res.status}`)   // 503 not configured, 5xx
+  const order = await res.json().catch(() => null)
+  if (!order?.payment_session_id || !order?.order_id) throw new CashfreeUnavailable('no payment session')
+  return order
+}
+
+/** Ask the Node server whether a Cashfree order is paid (it activates the plan). */
+async function verifyCashfreeOrder(orderId) {
+  try {
+    const res = await payApi('/api/payments/cashfree/verify', { order_id: orderId })
+    const j = await res.json().catch(() => ({}))
+    if (res.ok && j.ok) {
+      if (SERVER_MODE) setServerUser(j.user)
+      else { try { await supabase.auth.refreshSession() } catch {} }   // pick up the new plan in user metadata
+      return { ok: true, plan: j.plan }
+    }
+    if (res.ok && j.failed) return { ok: false, cancelled: true }      // not paid / expired — nothing charged
+    return { ok: false, pending: true }
+  } catch {
+    return { ok: false, pending: true }        // the Cashfree webhook still activates the plan on the server
+  }
+}
+
+/** App: open the checkout tab; resolves when the student closes it. */
+async function payInBrowserTab(order) {
+  const mode = order.mode === 'production' ? 'production' : 'sandbox'
+  const url = `${PAY_API}/api/payments/cashfree/checkout?session=${encodeURIComponent(order.payment_session_id)}&mode=${mode}`
+  let handle
+  const closed = new Promise((resolve) => {
+    Browser.addListener('browserFinished', () => resolve()).then((h) => { handle = h }).catch(() => resolve())
+  })
+  try { await Browser.open({ url, toolbarColor: '#F06535' }) }
+  catch (e) { try { handle?.remove() } catch {}; throw new CashfreeUnavailable(e?.message || 'could not open the checkout tab') }
+  await closed
+  try { handle?.remove() } catch {}
+}
+
+/** Cashfree checkout. Website: redirects (returns null). App: returns the verified result after the tab closes. */
+async function startCashfree(planId) {
+  const order = await createCashfreeOrder(planId)
+  if (IS_NATIVE) {
+    await payInBrowserTab(order)
+    return verifyCashfreeOrder(order.order_id)
+  }
+  let Cashfree
+  try { Cashfree = await loadCashfreeSdk() } catch (e) { throw new CashfreeUnavailable(e?.message) }
+  const result = await Cashfree({ mode: order.mode === 'production' ? 'production' : 'sandbox' })
+    .checkout({ paymentSessionId: order.payment_session_id, redirectTarget: '_self' })   // leaves the site on success
+  if (result?.error) throw new CashfreeUnavailable(result.error.message || 'Cashfree checkout error')
+  return null
 }
 
 /**
- * startCheckout — Cashfree (when enabled, with Stripe fallback) or Stripe.
- * Stripe: creates a Checkout Session on the backend and redirects to Stripe's hosted page.
- * On success Stripe redirects back to `/?sub=success&plan=...&session_id=...`,
- * which is handled by handleCheckoutReturn() on load.
+ * startCheckout — Cashfree first, Stripe fallback.
+ *   Cashfree on the website / Stripe anywhere → redirects (returns null).
+ *   Cashfree in the app → returns { ok, plan } | { cancelled } | { pending } after the payment tab is closed.
+ * Stripe: the Python API creates a Checkout Session and we redirect to Stripe's hosted page; on success Stripe
+ * redirects back to `/?sub=success&plan=…&session_id=…`, handled by handleCheckoutReturn() on load.
  */
 export async function startCheckout({ user, plan }) {
   if (!user?.id) throw new Error('Please log in to subscribe.')
   const planId = (plan || '').toLowerCase()
-  if (PAYMENT_PROVIDER === 'cashfree' && PAY_API) {
-    try { await startCashfree(planId); return }
-    catch (e) {
-      if (e instanceof NoFallback) throw e
-      console.warn('[payments] Cashfree unavailable — falling back to Stripe:', e?.message)
-    }
+  try {
+    return await startCashfree(planId)
+  } catch (e) {
+    if (e instanceof NoFallback) throw e
+    console.warn('[payments] Cashfree unavailable — falling back to Stripe:', e?.message)
   }
   const { url } = await createCheckout(user.id, planId)
   if (!url) throw new Error('Could not start checkout.')
   window.location.href = url   // leave the SPA → Stripe hosted checkout
+  return null
 }
 
 /**
- * handleCheckoutReturn — call once on app load. If the URL carries a completed
- * Stripe session, verify it server-side, refresh the session so the new plan
- * applies app-wide, and clean the URL. Returns { ok, plan } or null.
+ * handleCheckoutReturn — call once on app load. Handles the return from Cashfree (`?sub=cf&order_id=…`) and
+ * from Stripe (`?sub=success&plan=…&session_id=…`), verifies on the server, cleans the URL.
+ * Returns { ok, plan } | { cancelled } | { pending } | null.
  */
 export async function handleCheckoutReturn(user) {
   const params = new URLSearchParams(window.location.search)
@@ -89,26 +145,14 @@ export async function handleCheckoutReturn(user) {
 
   if (sub === 'cancel') { clean(); return { ok: false, cancelled: true } }
 
-  // Back from Cashfree: the server asks Cashfree whether the order is PAID and activates the plan.
+  // Back from Cashfree: the Node server asks Cashfree whether the order is PAID and activates the plan.
   if (sub === 'cf') {
     const orderId = params.get('order_id')
     clean()
-    if (!orderId) return null
-    try {
-      const res = await payApi('/api/payments/cashfree/verify', { order_id: orderId })
-      const j = await res.json().catch(() => ({}))
-      if (res.ok && j.ok) {
-        if (SERVER_MODE) setServerUser(j.user)
-        else { try { await supabase.auth.refreshSession() } catch {} }
-        return { ok: true, plan: j.plan }
-      }
-      if (res.ok && j.failed) return { ok: false, cancelled: true }        // not paid / expired — nothing charged
-      return { ok: false, pending: true }
-    } catch {
-      return { ok: false, pending: true }      // the Cashfree webhook still activates the plan on the server
-    }
+    return orderId ? verifyCashfreeOrder(orderId) : null
   }
 
+  // Back from Stripe (fallback).
   const sessionId = params.get('session_id')
   const plan = (params.get('plan') || '').toLowerCase()
   if (sub !== 'success' || !sessionId || !user?.id) { clean(); return null }

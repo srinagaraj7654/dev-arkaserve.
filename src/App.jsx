@@ -541,7 +541,7 @@ export default function App() {
     return () => { cancelled = true }
   }, [user?.id])
 
-  // After returning from Stripe Checkout, verify the session and activate the plan.
+  // After returning from Cashfree (?sub=cf) or the Stripe fallback (?sub=success), verify on the server and activate the plan.
   useEffect(() => {
     if (!user) return
     if (!window.location.search.includes('sub=')) return

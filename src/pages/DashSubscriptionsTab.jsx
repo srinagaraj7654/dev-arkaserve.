@@ -4,8 +4,7 @@ const PLAN_TIERS = [
   { id:'ultimate', name:'Ultimate', price:'₹1199', validity:'3 months', features:['Everything in Pro','All exam categories','Performance trends','WhatsApp reminders'] },
 ]
 
-// Payments: with VITE_PAYMENT_PROVIDER=cashfree (web) "Get Started" starts checkout via onSubscribe;
-// otherwise the button keeps its previous behaviour (opens Subscriptions).
+// Payments: "Get Started" starts checkout via onSubscribe — Cashfree first, Stripe fallback (website and app).
 import { PAYMENT_PROVIDER } from '../payments.js'
 
 export default function DashSubscriptionsTab({ cd, _t, _m, _s, _b, _a, isPro, plan, trialActive, trialDaysLeft, onNav, onSubscribe, payingPlan = '' }) {
